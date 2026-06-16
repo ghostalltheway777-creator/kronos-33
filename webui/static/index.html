@@ -1,0 +1,2173 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>KRONOS 33 — Command Center</title>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="theme-color" content="#06060e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ── Design tokens ─────────────────────────────────────────── */
+:root{
+  --bg:#06060e;
+  --s1:#0f0f28;
+  --s2:#171748;
+  --s3:#202060;
+  --border:#38387a;
+  --border2:#5858a8;
+  --t1:#f59e0b;
+  --t2:#5b9bf8;
+  --t3:#10b981;
+  --purple:#a78bfa;
+  --pink:#f472b6;
+  --text:#f0f4ff;
+  --dim:#a0a8cc;
+  --muted:#1a1a48;
+  --ok:#34d399;
+  --err:#f87171;
+  --warn:#fbbf24;
+  --glow-t3:0 0 20px rgba(16,185,129,.4);
+  --glow-pu:0 0 24px rgba(167,139,250,.45);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:'Inter',sans-serif;
+  font-size:13px;
+  display:flex;
+  flex-direction:column;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ── Scrollbars ─────────────────────────────────────────────── */
+::-webkit-scrollbar{width:3px;height:3px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+
+/* ── Animations ─────────────────────────────────────────────── */
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes slideRight{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
+@keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+@keyframes glow-pulse{0%,100%{box-shadow:0 0 8px rgba(139,92,246,.3)}50%{box-shadow:0 0 20px rgba(139,92,246,.7)}}
+
+/* ── Header ─────────────────────────────────────────────────── */
+.hdr{
+  height:50px;min-height:50px;
+  display:flex;align-items:center;
+  padding:0 18px;gap:20px;
+  background:var(--s1);
+  border-bottom:1px solid var(--border);
+  -webkit-app-region:drag;
+  flex-shrink:0;
+}
+.logo{display:flex;align-items:center;gap:10px;-webkit-app-region:no-drag}
+.logo-mark{
+  width:34px;height:34px;border-radius:8px;
+  overflow:hidden;flex-shrink:0;
+  box-shadow:0 2px 16px rgba(139,92,246,.5);
+  background:var(--bg);
+}
+.logo-name{
+  font-family:'JetBrains Mono',monospace;font-weight:700;
+  font-size:17px;letter-spacing:.18em;
+  background:linear-gradient(90deg,#fff 30%,var(--purple));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.logo-sub{font-size:9px;color:var(--dim);letter-spacing:.08em;margin-top:1px}
+
+/* conn status */
+.conn{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim);-webkit-app-region:no-drag}
+.conn-led{width:7px;height:7px;border-radius:50%;background:var(--err);transition:all .4s}
+.conn-led.on{background:var(--ok);box-shadow:0 0 8px var(--ok);animation:pulse 2.5s infinite}
+
+/* header stats */
+.hdr-stats{display:flex;gap:10px;margin-left:auto;-webkit-app-region:no-drag}
+.pill{
+  display:flex;align-items:center;gap:5px;
+  background:var(--s2);border:1px solid var(--border);
+  border-radius:20px;padding:3px 11px;
+  font-family:'JetBrains Mono',monospace;font-size:11px;
+}
+.pill-lbl{color:var(--dim)}
+.pill-val{font-weight:600;color:var(--text)}
+.pill-val.active{color:var(--t3)}
+
+/* timer */
+.timer{
+  font-family:'JetBrains Mono',monospace;font-size:11px;
+  color:var(--dim);display:none;gap:5px;align-items:center;
+}
+.timer.visible{display:flex}
+.timer-dot{width:5px;height:5px;border-radius:50%;background:var(--purple);animation:pulse 1s infinite}
+
+/* ── Layout ─────────────────────────────────────────────────── */
+.main{flex:1;display:grid;grid-template-columns:255px 1fr 270px;overflow:hidden;min-height:0}
+
+/* ── Panel chrome ───────────────────────────────────────────── */
+.panel{display:flex;flex-direction:column;overflow:hidden;border-right:1px solid var(--border);background:var(--s1)}
+.panel:last-child{border-right:none}
+.panel-hdr{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:9px 13px;
+  background:var(--s1);border-bottom:1px solid var(--border);
+  flex-shrink:0;
+}
+.panel-title{
+  font-family:'JetBrains Mono',monospace;font-size:9px;
+  font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);
+}
+.panel-badge{
+  font-family:'JetBrains Mono',monospace;font-size:9px;
+  background:var(--s2);border:1px solid var(--border);
+  padding:2px 8px;border-radius:10px;color:var(--dim);
+}
+
+/* ── Left — Agent sidebar ───────────────────────────────────── */
+.agents-scroll{flex:1;overflow-y:auto;padding:8px 6px}
+
+.tier-group{margin-bottom:6px}
+.tier-hdr{
+  display:flex;align-items:center;gap:6px;
+  padding:3px 6px 5px;
+  font-family:'JetBrains Mono',monospace;font-size:8px;
+  font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+}
+.tier-line{height:1px;flex:1;opacity:.65}
+.t1 .tier-line{background:var(--t1)}.t1 .tier-hdr{color:var(--t1)}
+.t2 .tier-line{background:var(--t2)}.t2 .tier-hdr{color:var(--t2)}
+.t3 .tier-line{background:var(--t3)}.t3 .tier-hdr{color:var(--t3)}
+
+.agent-card{
+  display:flex;align-items:center;gap:7px;
+  padding:6px 8px;border-radius:7px;
+  border:1px solid transparent;
+  transition:all .25s;margin-bottom:2px;
+  cursor:default;position:relative;overflow:hidden;
+  animation:fadeUp .2s ease;
+}
+.agent-card.idle{
+  background:rgba(16,185,129,.07);
+  border-color:rgba(16,185,129,.35);
+  box-shadow:0 0 10px rgba(16,185,129,.1);
+}
+.agent-card.working{
+  background:rgba(16,185,129,.12);
+  border-color:rgba(16,185,129,.5);
+  box-shadow:var(--glow-t3);
+}
+.agent-card.error{background:rgba(248,113,113,.07);border-color:rgba(248,113,113,.35)}
+.agent-card.unavail{
+  background:rgba(248,113,113,.05);
+  border-color:rgba(248,113,113,.2);
+  opacity:1;
+}
+
+/* shimmer on working */
+.agent-card.working::after{
+  content:'';position:absolute;top:0;left:0;width:60%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(16,185,129,.07),transparent);
+  animation:shimmer 2s infinite;
+}
+
+.led{
+  width:7px;height:7px;border-radius:50%;flex-shrink:0;
+  transition:all .3s;
+}
+.idle .led{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.working .led{background:var(--t3);box-shadow:0 0 10px var(--t3);animation:pulse 1.2s infinite}
+.error .led{background:var(--err);box-shadow:0 0 6px var(--err)}
+.unavail .led{background:var(--err);opacity:.6}
+
+.agent-info{flex:1;min-width:0}
+.agent-nm{
+  font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);
+}
+.unavail .agent-nm{color:#c0c4d8}
+.agent-sub{
+  font-size:9px;color:var(--dim);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  margin-top:1px;transition:color .3s;
+}
+.unavail .agent-sub{color:rgba(248,113,113,.7)}
+.working .agent-sub{color:var(--t3)}
+
+.tbadge{
+  font-family:'JetBrains Mono',monospace;font-size:7px;font-weight:700;
+  padding:1px 5px;border-radius:3px;flex-shrink:0;
+}
+.tb1{background:rgba(245,158,11,.12);color:var(--t1);border:1px solid rgba(245,158,11,.25)}
+.tb2{background:rgba(59,130,246,.12);color:var(--t2);border:1px solid rgba(59,130,246,.25)}
+.tb3{background:rgba(16,185,129,.12);color:var(--t3);border:1px solid rgba(16,185,129,.25)}
+
+/* Memory bar at bottom of left panel */
+.mem-bar{
+  padding:10px;border-top:1px solid var(--border);flex-shrink:0;
+}
+.mem-card{
+  display:flex;align-items:center;gap:8px;
+  padding:8px 10px;border-radius:7px;
+  background:var(--s2);border:1px solid var(--border);
+}
+.mem-dot{width:6px;height:6px;border-radius:50%;background:var(--muted);flex-shrink:0}
+.mem-dot.on{background:var(--t1);box-shadow:0 0 8px var(--t1)}
+.mem-label{font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;color:var(--dim)}
+.mem-status{font-size:9px;color:var(--dim);margin-top:1px}
+
+/* ── Center — Workspace ─────────────────────────────────────── */
+.workspace{display:flex;flex-direction:column;overflow:hidden;background:var(--s1)}
+
+/* Input zone */
+.input-zone{
+  padding:14px 16px;
+  background:var(--s2);border-top:2px solid var(--border2);
+  flex-shrink:0;
+}
+.input-box{
+  display:flex;align-items:flex-end;gap:9px;
+  background:var(--s3);border:1px solid var(--border2);
+  border-radius:10px;padding:10px 12px;
+  transition:border-color .2s,box-shadow .2s;
+  box-shadow:0 0 0 1px rgba(167,139,250,.15);
+}
+.input-box:focus-within{
+  border-color:var(--purple);
+  box-shadow:0 0 0 2px rgba(167,139,250,.25),0 4px 20px rgba(167,139,250,.15);
+}
+.task-ta{
+  flex:1;background:none;border:none;outline:none;
+  color:var(--text);font-family:'Inter',sans-serif;font-size:14px;
+  resize:none;min-height:22px;max-height:130px;line-height:1.55;
+}
+.task-ta::placeholder{color:#7070a8}
+
+.btn-attach{
+  width:32px;height:32px;border-radius:7px;
+  border:1px solid var(--border2);background:var(--s1);
+  color:var(--dim);display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:all .2s;font-size:14px;flex-shrink:0;
+}
+.btn-attach:hover{border-color:var(--purple);color:var(--text)}
+
+.btn-run{
+  padding:7px 18px;border-radius:7px;border:none;
+  background:linear-gradient(135deg,var(--purple) 0%,#5b21b6 100%);
+  color:#fff;font-family:'Inter',sans-serif;font-weight:600;font-size:12px;
+  cursor:pointer;transition:all .2s;white-space:nowrap;flex-shrink:0;
+  box-shadow:0 2px 10px rgba(139,92,246,.3);
+}
+.btn-run:hover{transform:translateY(-1px);box-shadow:0 4px 18px rgba(139,92,246,.5)}
+.btn-run:active{transform:translateY(0)}
+.btn-run:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+
+.input-meta{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-top:8px;padding:0 2px;
+}
+.drop-hint{font-size:10px;color:var(--dim);display:flex;align-items:center;gap:5px}
+.drop-hint.has-files{color:var(--t3)}
+
+.kbd{
+  font-family:'JetBrains Mono',monospace;font-size:9px;
+  padding:2px 6px;border-radius:3px;
+  border:1px solid var(--border2);color:var(--dim);
+  background:var(--s2);
+}
+
+/* Level selector */
+.level-row{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.level-lbl{font-size:10px;color:var(--dim);white-space:nowrap}
+.lvl-btn{
+  font-size:10px;font-family:'JetBrains Mono',monospace;
+  padding:3px 10px;border-radius:4px;border:1px solid var(--border2);
+  background:var(--s2);color:var(--dim);cursor:pointer;transition:all .15s;
+}
+.lvl-btn:hover{border-color:var(--purple);color:var(--text)}
+.lvl-btn.active{background:var(--s3);border-color:var(--purple);color:var(--text);box-shadow:0 0 6px rgba(167,139,250,.3)}
+.lvl-btn.lvl-danger.active{border-color:var(--err);color:var(--err);box-shadow:0 0 6px rgba(248,113,113,.3)}
+.proj-chip{display:flex;align-items:center;gap:0}
+.proj-chip .lvl-btn{border-radius:4px 0 0 4px}
+.proj-del{
+  font-size:10px;font-family:'JetBrains Mono',monospace;line-height:1;
+  padding:3px 7px;border-radius:0 4px 4px 0;border:1px solid var(--border2);border-left:none;
+  background:var(--s2);color:var(--dim);cursor:pointer;transition:all .15s;
+}
+.proj-del:hover{color:var(--err);border-color:var(--err)}
+.proj-name{
+  font-size:11px;font-family:'JetBrains Mono',monospace;
+  background:var(--s2);border:1px solid var(--border2);border-radius:4px;
+  color:var(--text);padding:3px 8px;outline:none;min-width:160px;
+}
+.proj-name:focus{border-color:var(--purple)}
+.proj-name::placeholder{color:var(--dim)}
+
+/* Progress stripe */
+.prog-wrap{height:2px;background:var(--border);border-radius:1px;overflow:hidden;margin-top:10px}
+.prog-bar{
+  height:100%;border-radius:1px;width:0%;
+  background:linear-gradient(90deg,var(--purple),var(--t3));
+  transition:width .6s ease;
+}
+.prog-bar.running{
+  width:40%!important;
+  background:linear-gradient(90deg,var(--purple),var(--t3),var(--purple));
+  background-size:200% 100%;
+  animation:shimmer 1.6s linear infinite;
+}
+
+/* Content area */
+.content{flex:1;overflow-y:auto;padding:16px;min-height:0}
+
+/* Running indicator */
+.run-bar{
+  display:none;align-items:center;gap:9px;
+  padding:9px 14px;border-radius:8px;
+  background:rgba(139,92,246,.07);border:1px solid rgba(139,92,246,.18);
+  margin-bottom:14px;font-size:12px;color:var(--purple);
+}
+.run-bar.visible{display:flex}
+.run-spinner{
+  width:14px;height:14px;border-radius:50%;flex-shrink:0;
+  border:2px solid rgba(139,92,246,.2);border-top-color:var(--purple);
+  animation:spin .8s linear infinite;
+}
+
+/* Empty state */
+.empty{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:100%;gap:14px;color:var(--dim);text-align:center;padding:40px;
+}
+.empty-icon{font-size:36px;opacity:.8;filter:drop-shadow(0 0 12px rgba(167,139,250,.5))}
+.empty-h{font-size:16px;font-weight:700;color:var(--text)}
+.empty-p{font-size:12px;line-height:1.7;max-width:320px;color:var(--dim)}
+.empty-hints{
+  display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px;
+}
+.hint-chip{
+  font-size:11px;padding:5px 12px;border-radius:20px;
+  border:1px solid var(--border2);color:var(--text);
+  background:rgba(167,139,250,.08);
+  cursor:pointer;transition:all .2s;font-weight:500;
+}
+.hint-chip:hover{
+  border-color:var(--purple);
+  background:rgba(167,139,250,.18);
+  box-shadow:0 0 12px rgba(167,139,250,.3);
+  transform:translateY(-1px);
+}
+
+/* Section titles */
+.sec-title{
+  font-family:'JetBrains Mono',monospace;font-size:9px;
+  font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--dim);display:flex;align-items:center;gap:10px;
+  margin-bottom:10px;
+}
+.sec-title::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* Plan cards */
+.subtask-list{display:flex;flex-direction:column;gap:5px;margin-bottom:16px}
+.subtask{
+  display:flex;align-items:center;gap:9px;
+  padding:9px 12px;border-radius:8px;
+  background:var(--s2);border:1px solid var(--border);
+  transition:all .3s;animation:fadeUp .25s ease;
+}
+.subtask.running{background:rgba(16,185,129,.04);border-color:rgba(16,185,129,.22)}
+.subtask.ok{background:rgba(34,197,94,.03);border-color:rgba(34,197,94,.15)}
+.subtask.fail{background:rgba(239,68,68,.03);border-color:rgba(239,68,68,.15)}
+
+.sub-id{
+  font-family:'JetBrains Mono',monospace;font-size:9px;
+  padding:2px 6px;border-radius:3px;
+  background:var(--s1);border:1px solid var(--border);color:var(--muted);
+  flex-shrink:0;
+}
+.sub-txt{flex:1;font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub-role{
+  font-family:'JetBrains Mono',monospace;font-size:9px;
+  padding:2px 7px;border-radius:4px;flex-shrink:0;
+  background:rgba(139,92,246,.1);color:var(--purple);border:1px solid rgba(139,92,246,.2);
+}
+.sub-ico{font-size:12px;flex-shrink:0;width:16px;text-align:center}
+.sub-agent{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--dim);flex-shrink:0}
+
+/* Result cards */
+.result-card{
+  border-radius:8px;background:var(--s2);border:1px solid var(--border);
+  margin-bottom:8px;overflow:hidden;animation:fadeUp .25s ease;
+}
+.result-hdr{
+  display:flex;align-items:center;gap:8px;
+  padding:9px 12px;cursor:pointer;
+  border-bottom:1px solid transparent;transition:background .2s;
+}
+.result-hdr:hover{background:var(--s3)}
+.result-hdr.open{border-bottom-color:var(--border)}
+.result-ok{color:var(--ok);font-size:12px}
+.result-fail{color:var(--err);font-size:12px}
+.result-id{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted)}
+.result-preview{flex:1;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
+.result-agent{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--purple)}
+.btn-copy{
+  padding:3px 9px;font-size:9px;font-family:'JetBrains Mono',monospace;
+  background:var(--s1);border:1px solid var(--border);color:var(--dim);
+  border-radius:4px;cursor:pointer;transition:all .2s;flex-shrink:0;
+}
+.btn-copy:hover{border-color:var(--purple);color:var(--text)}
+.btn-copy.copied{border-color:var(--ok);color:var(--ok)}
+
+.result-body{
+  display:none;padding:12px;max-height:280px;overflow-y:auto;
+  font-family:'JetBrains Mono',monospace;font-size:11px;
+  line-height:1.65;white-space:pre-wrap;word-break:break-word;color:var(--text);
+}
+.result-body.open{display:block}
+
+/* Completion banner */
+.done-banner{
+  display:none;align-items:center;gap:10px;
+  padding:10px 14px;border-radius:8px;
+  background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.2);
+  margin-bottom:14px;animation:fadeUp .3s ease;
+}
+.done-banner.visible{display:flex}
+.done-icon{font-size:16px}
+.done-txt{font-size:12px;color:var(--ok)}
+.done-meta{font-size:11px;color:var(--dim);margin-left:auto}
+
+/* ── Right — Feed ───────────────────────────────────────────── */
+.feed-scroll{flex:1;overflow-y:auto;padding:8px}
+.feed-entry{
+  display:flex;gap:7px;padding:4px 6px;border-radius:4px;
+  margin-bottom:1px;animation:slideRight .15s ease;
+  font-family:'JetBrains Mono',monospace;font-size:9.5px;line-height:1.5;
+}
+.feed-time{color:#6068a0;flex-shrink:0;font-size:8.5px;padding-top:1px}
+.feed-msg{flex:1;word-break:break-word}
+.feed-entry.info .feed-msg{color:var(--dim)}
+.feed-entry.success .feed-msg{color:var(--ok)}
+.feed-entry.error .feed-msg{color:var(--err)}
+.feed-entry.warn .feed-msg{color:var(--warn)}
+.feed-entry.agent .feed-msg{color:var(--t2)}
+.feed-entry.task .feed-msg{color:var(--purple)}
+
+/* Feed filter tabs */
+.feed-filters{
+  display:flex;gap:4px;padding:8px;
+  border-bottom:1px solid var(--border);flex-shrink:0;
+}
+.ftab{
+  font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:700;
+  padding:3px 8px;border-radius:10px;border:1px solid var(--border);
+  background:transparent;color:var(--dim);cursor:pointer;transition:all .2s;
+  letter-spacing:.06em;
+}
+.ftab.active{background:var(--s3);border-color:var(--border2);color:var(--text);box-shadow:0 0 8px rgba(167,139,250,.2)}
+.ftab:hover:not(.active){color:var(--text);border-color:var(--border2)}
+
+/* Stats strip at bottom of feed */
+.feed-stats{
+  padding:10px;border-top:1px solid var(--border);flex-shrink:0;
+  display:grid;grid-template-columns:1fr 1fr;gap:6px;
+}
+.fstat{
+  display:flex;flex-direction:column;align-items:center;
+  padding:7px;border-radius:6px;background:var(--s2);border:1px solid var(--border);
+}
+.fstat-val{
+  font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700;color:var(--text);
+}
+.fstat-lbl{font-size:9px;color:var(--muted);margin-top:1px}
+
+/* ── Drag overlay ───────────────────────────────────────────── */
+.drag-ov{
+  position:fixed;inset:0;
+  background:rgba(139,92,246,.08);border:2px dashed var(--purple);
+  border-radius:10px;display:none;align-items:center;justify-content:center;
+  z-index:999;backdrop-filter:blur(6px);font-size:16px;color:var(--purple);font-weight:600;
+  gap:10px;animation:glow-pulse 1.5s infinite;
+}
+.drag-ov.active{display:flex}
+
+/* ── Toast ──────────────────────────────────────────────────── */
+.toast-wrap{position:fixed;bottom:20px;right:20px;display:flex;flex-direction:column;gap:8px;z-index:1000}
+.toast{
+  padding:10px 16px;border-radius:8px;
+  border:1px solid var(--border);background:var(--s1);
+  font-size:12px;font-weight:500;max-width:280px;
+  animation:fadeUp .3s ease;
+  box-shadow:0 4px 24px rgba(0,0,0,.5);
+}
+.toast.ok{border-color:rgba(34,197,94,.3);color:var(--ok)}
+.toast.err{border-color:rgba(239,68,68,.3);color:var(--err)}
+.toast.info{border-color:rgba(139,92,246,.3);color:var(--purple)}
+
+/* ── Mobil (PWA) ────────────────────────────────────────────── */
+.mob-tabs{display:none}
+@media (max-width:820px){
+  .main{display:flex;flex-direction:column}
+  .main > .panel, .main > .workspace{display:none;flex:1;min-height:0;border-right:none}
+  body[data-mob="agents"] .main > .panel:first-of-type{display:flex}
+  body[data-mob="work"]   .main > .workspace{display:flex}
+  body[data-mob="feed"]   .main > .panel:last-of-type{display:flex}
+
+  .mob-tabs{
+    display:flex;flex-shrink:0;
+    background:var(--s1);border-top:1px solid var(--border);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .mob-tab{
+    flex:1;padding:11px 0;border:none;background:none;
+    font-family:'JetBrains Mono',monospace;font-size:10px;
+    font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--dim);cursor:pointer;
+  }
+  .mob-tab.active{color:var(--purple);border-top:2px solid var(--purple);margin-top:-1px}
+
+  .hdr-stats{flex-wrap:wrap;gap:6px}
+  .hdr-stats .pill{font-size:9px;padding:3px 8px}
+  .empty-hints{max-width:100%}
+  .input-meta{display:none}
+  .level-row{flex-wrap:wrap}
+  .task-ta{font-size:16px} /* 16px forhindrer iOS auto-zoom ved fokus */
+
+  /* Velkomst-modal: kompakt på mobil så godkend-knappen altid er synlig */
+  #wPrinciples, #wQuote{display:none}
+  #welcomeOverlay{align-items:flex-start;overflow-y:auto;padding:16px 0}
+}
+</style>
+</head>
+<body data-mob="work">
+
+<!-- Header -->
+<div class="hdr">
+  <div class="logo">
+    <div class="logo-mark">
+      <img src="/static/icon.svg" width="34" height="34" alt="Kronos" style="display:block">
+    </div>
+    <div>
+      <div class="logo-name">KRONOS 33</div>
+      <div class="logo-sub">MULTI-AGENT COMMAND CENTER</div>
+    </div>
+  </div>
+
+  <div class="conn">
+    <div class="conn-led" id="led"></div>
+    <span id="connTxt">Kobler til...</span>
+  </div>
+
+  <div class="timer" id="timer">
+    <div class="timer-dot"></div>
+    <span id="timerTxt">00:00</span>
+  </div>
+
+  <div class="hdr-stats">
+    <div class="pill">
+      <span class="pill-lbl">Agenter</span>
+      <span class="pill-val" id="pTotal">—</span>
+    </div>
+    <div class="pill">
+      <span class="pill-lbl">Aktive</span>
+      <span class="pill-val active" id="pActive">0</span>
+    </div>
+    <div class="pill">
+      <span class="pill-lbl">Opgaver</span>
+      <span class="pill-val" id="pTasks">0</span>
+    </div>
+    <div class="pill" id="queuePill" style="display:none">
+      <span class="pill-lbl">Kø</span>
+      <span class="pill-val" style="color:var(--warn)" id="pQueue">0</span>
+    </div>
+    <div class="pill">
+      <span class="pill-lbl">Subtasks</span>
+      <span class="pill-val" id="pSubs">0</span>
+    </div>
+    <div class="pill" id="mobilePill" title="Åbn fra mobil" style="cursor:pointer" onclick="showMobileUrl()">
+      <span class="pill-lbl">📱</span>
+      <span class="pill-val" id="mobileIp" style="color:var(--purple)">…</span>
+    </div>
+    <div class="pill" id="pendingPill" title="Brugere afventer godkendelse" style="display:none;cursor:pointer" onclick="reviewPending()">
+      <span class="pill-lbl">👤</span>
+      <span class="pill-val" style="color:var(--warn)" id="pendingCnt">0</span>
+    </div>
+    <div class="pill" id="schedPill" title="Planlagte opgaver" style="cursor:pointer" onclick="manageSchedules()">
+      <span class="pill-lbl">🕐</span>
+      <span class="pill-val" id="schedCnt">0</span>
+    </div>
+    <div class="pill" id="logoutPill" title="Log ud" style="cursor:pointer" onclick="logout()">
+      <span class="pill-lbl">⏻</span>
+    </div>
+  </div>
+</div>
+
+<!-- Main -->
+<div class="main">
+
+  <!-- Left: Agents -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span class="panel-title">Agent Team</span>
+      <span class="panel-badge" id="agentBadge">Indlæser...</span>
+      <span class="panel-badge" style="cursor:pointer;margin-left:6px" onclick="openLearning()" title="Se hvad Kronos har lært over tid">🧠 Læring</span>
+    </div>
+    <div class="agents-scroll">
+      <div class="tier-group t1">
+        <div class="tier-hdr">T1 Premium<div class="tier-line"></div></div>
+        <div id="t1List"></div>
+      </div>
+      <div class="tier-group t2">
+        <div class="tier-hdr">T2 Workhorse<div class="tier-line"></div></div>
+        <div id="t2List"></div>
+      </div>
+      <div class="tier-group t3">
+        <div class="tier-hdr">T3 Hurtig<div class="tier-line"></div></div>
+        <div id="t3List"></div>
+      </div>
+    </div>
+    <div class="mem-bar">
+      <div class="mem-card">
+        <div class="mem-dot" id="memDot"></div>
+        <div>
+          <div class="mem-label">GBRAIN MEMORY</div>
+          <div class="mem-status" id="memStatus">Tjekker...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Center: Workspace -->
+  <div class="workspace">
+    <!-- Content -->
+    <div class="content" id="content">
+      <div class="run-bar" id="runBar">
+        <div class="run-spinner"></div>
+        <span id="runTxt">Agenter arbejder...</span>
+      </div>
+      <div class="done-banner" id="doneBanner">
+        <span class="done-icon">✅</span>
+        <span class="done-txt" id="doneTxt">Opgave fuldført!</span>
+        <span class="done-meta" id="doneMeta"></span>
+        <button class="btn-copy" onclick="rollbackProject()" title="Ruller projektet ét checkpoint tilbage">⏪ Fortryd</button>
+      </div>
+
+      <div id="workspace">
+        <div class="empty" id="emptyState">
+          <div class="empty-icon">⚡</div>
+          <div class="empty-h">KRONOS 33 er klar</div>
+          <div class="empty-p">
+            <span id="agentCountTxt">39</span> specialiserede AI-agenter klar på tværs af 3 tiers — organiseret i 100 roller på 3 divisioner (🧑‍💼 CEO).<br>
+            Planlægger, delegerer og eksekverer autonomt.
+          </div>
+          <div class="empty-hints">
+            <div class="hint-chip" onclick="fillTask('Byg en komplet REST API med auth, database og tests')">REST API</div>
+            <div class="hint-chip" onclick="fillTask('Refaktorer dette projekt til microservices arkitektur')">Refaktor</div>
+            <div class="hint-chip" onclick="fillTask('Analyser koden og find alle potentielle sikkerhedsfejl')">Security audit</div>
+            <div class="hint-chip" onclick="fillTask('Skriv komplet test suite med 90% coverage')">Test suite</div>
+            <div class="hint-chip" onclick="fillTask('Optimer performance: identificer bottlenecks og fix dem')">Performance</div>
+            <div class="hint-chip" onclick="fillTask('Lav CI/CD pipeline med GitHub Actions, Docker og deploy')">CI/CD</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Task input -->
+    <div class="input-zone" id="dropZone">
+      <div class="input-box">
+        <textarea class="task-ta" id="ta" placeholder="Beskriv din opgave...  (f.eks. 'Byg en REST API med JWT auth, rate limiting og PostgreSQL')" rows="1"></textarea>
+        <label class="btn-attach" title="Vedhæft filer (PDF, DOCX, XLSX, TXT)" style="cursor:pointer">
+          📎
+          <input type="file" id="fileIn" multiple style="display:none" accept=".pdf,.docx,.xlsx,.txt,.py,.js,.ts,.md,.csv,.json">
+        </label>
+        <button class="btn-attach" id="micBtn" title="Dikter opgaven (dansk)" onclick="toggleMic()">🎤</button>
+        <button class="btn-run" id="runBtn" onclick="submitTask()">▶&nbsp;Kør</button>
+        <button class="btn-run" id="chefBtn" onclick="submitOrchestra()" title="Chef + Underchef: deler målet ud til teams, op til 25 agenter parallelt, og kører koden rigtigt (pytest) før den godkendes" style="background:linear-gradient(90deg,#7c4dff,#4d8bff)">👔&nbsp;Chef</button>
+        <button class="btn-run" id="ceoBtn" onclick="submitCompany()" title="Hoved-chef (CEO): splitter målet i op til 3 delprojekter og kører 3 divisioner (hver med egen chef+underchef+opfølger) parallelt" style="background:linear-gradient(90deg,#ff7c4d,#ffb84d)">🎩&nbsp;CEO</button>
+        <button class="btn-attach" id="orgBtn" onclick="toggleOrgPanel()" title="Vis virksomheds-struktur: 3 divisioner med chef/underchef/opfølger + subteams">🏢</button>
+      </div>
+      <div class="input-meta">
+        <div class="drop-hint" id="dropHint">📎 Træk filer herind — PDF/DOCX/XLSX → markdown via MarkItDown</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <kbd class="kbd">Enter</kbd>
+          <span style="font-size:10px;color:var(--dim)">send</span>
+          <kbd class="kbd">Shift+Enter</kbd>
+          <span style="font-size:10px;color:var(--dim)">ny linje</span>
+        </div>
+      </div>
+      <div class="level-row" id="projRow" style="display:none;flex-wrap:wrap">
+        <span class="level-lbl" id="projToggle" style="cursor:pointer;user-select:none" onclick="toggleProjList()">📁 Projekter <span id="projCount"></span> <span id="projCaret">▸</span></span>
+        <span id="projChips" style="display:none;gap:6px;flex-wrap:wrap"></span>
+      </div>
+      <div class="level-row">
+        <span class="level-lbl">Premium:</span>
+        <button class="lvl-btn" id="toggleClaude" onclick="toggleCliAgent('claude-code')" title="Claude Code (Opus 4.8 / Sonnet 4.6 / Haiku 4.5) — 15 kald/dag">🤖 Claude</button>
+        <button class="lvl-btn" id="toggleCodex" onclick="toggleCliAgent('codex')" title="Codex CLI — slå til når du har tokens til overs">⚡ Codex</button>
+      </div>
+      <div class="level-row">
+        <span class="level-lbl">Niveau:</span>
+        <button class="lvl-btn active" id="lvl1" onclick="setLevel(1)">1 Forslag</button>
+        <button class="lvl-btn" id="lvl2" onclick="setLevel(2)">2 Sandbox</button>
+        <button class="lvl-btn lvl-danger" id="lvl3" onclick="setLevel(3)">3 Fuld adgang</button>
+        <input class="proj-name" id="projName" type="text" placeholder="Projektnavn (valgfrit)" style="display:none">
+      </div>
+      <div class="level-row">
+        <span class="level-lbl">Auto:</span>
+        <button class="lvl-btn" id="autoBtn" onclick="toggleAuto()" title="Auto-projekt: KRONOS kører hele planen, verificerer hvert trin, og stopper først når projektet er færdigt og virker">🚀 Auto-projekt</button>
+        <button class="lvl-btn" onclick="simulateTask()" title="Indsæt en eksempel-opgave så du kan se KRONOS i gang">🎲 Simulér opgave</button>
+      </div>
+      <div class="level-row">
+        <span class="level-lbl">Hastighed:</span>
+        <button class="lvl-btn" id="spdfast" onclick="setSpeed('fast')" title="Hurtigst og billigst — altid de letteste modeller">⚡ Hurtig</button>
+        <button class="lvl-btn active" id="spdnormal" onclick="setSpeed('normal')" title="Balanceret — standard">⚖️ Normal</button>
+        <button class="lvl-btn" id="spdheavy" onclick="setSpeed('heavy')" title="Bruger de tungeste modeller og deler opgaver op oftere">🐢 Tung</button>
+      </div>
+      <div class="prog-wrap"><div class="prog-bar" id="prog"></div></div>
+    </div>
+  </div>
+
+  <!-- Right: Feed -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span class="panel-title">Live Feed</span>
+      <span class="panel-badge" id="feedBadge">0 events</span>
+    </div>
+    <div class="feed-filters">
+      <button class="ftab active" onclick="setFilter('all',this)">Alle</button>
+      <button class="ftab" onclick="setFilter('task',this)">Opgaver</button>
+      <button class="ftab" onclick="setFilter('agent',this)">Agenter</button>
+      <button class="ftab" onclick="setFilter('error',this)">Fejl</button>
+    </div>
+    <div class="feed-scroll" id="feedScroll"></div>
+    <div class="feed-stats">
+      <div class="fstat"><span class="fstat-val" id="fsCompleted">0</span><span class="fstat-lbl">Opgaver</span></div>
+      <div class="fstat"><span class="fstat-val" id="fsSubtasks">0</span><span class="fstat-lbl">Subtasks</span></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Mobil bund-faner -->
+<div class="mob-tabs">
+  <button class="mob-tab" id="mobAgents" onclick="setMobTab('agents')">Agenter</button>
+  <button class="mob-tab active" id="mobWork" onclick="setMobTab('work')">Kommando</button>
+  <button class="mob-tab" id="mobFeed" onclick="setMobTab('feed')">Feed</button>
+</div>
+
+<!-- Drag overlay -->
+<div class="drag-ov" id="dragOv">📎 Slip for at vedhæfte</div>
+
+<!-- ── Login overlay ──────────────────────────────────────────────────────── -->
+<div id="loginOverlay" style="
+  position:fixed;inset:0;z-index:3000;
+  background:rgba(4,4,12,0.96);
+  backdrop-filter:blur(12px);
+  display:none;align-items:center;justify-content:center;
+">
+  <div style="
+    max-width:380px;width:90%;
+    background:#171735;border:1px solid #424280;border-radius:16px;
+    box-shadow:0 0 60px rgba(139,92,246,.2), 0 24px 80px rgba(0,0,0,.8);
+    padding:32px 28px;
+  ">
+    <div style="text-align:center;margin-bottom:22px">
+      <div style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;letter-spacing:.25em;color:#f0f4ff">KRONOS 33</div>
+      <div id="loginSub" style="font-size:11px;color:#a0a8cc;margin-top:6px">Log ind for at fortsætte</div>
+    </div>
+    <input id="authUser" type="text" placeholder="Brugernavn" autocomplete="username" style="
+      width:100%;padding:11px 13px;margin-bottom:10px;border-radius:9px;
+      border:1px solid #38387a;background:#0f0f28;color:#f0f4ff;font-size:14px;outline:none;
+    ">
+    <input id="authPass" type="password" placeholder="Adgangskode" autocomplete="current-password" style="
+      width:100%;padding:11px 13px;margin-bottom:14px;border-radius:9px;
+      border:1px solid #38387a;background:#0f0f28;color:#f0f4ff;font-size:14px;outline:none;
+    ">
+    <div id="authErr" style="display:none;font-size:11px;color:#f87171;margin-bottom:12px;text-align:center"></div>
+    <button id="authBtn" onclick="doAuth()" style="
+      width:100%;padding:12px;border-radius:9px;border:none;cursor:pointer;
+      background:linear-gradient(135deg,#7c3aed,#5b21b6);color:#fff;font-size:14px;font-weight:600;
+    ">Log ind</button>
+    <div style="text-align:center;margin-top:14px">
+      <span id="authToggle" onclick="toggleAuthMode()" style="font-size:11px;color:#a78bfa;cursor:pointer;text-decoration:underline">
+        Ny bruger? Opret konto
+      </span>
+    </div>
+  </div>
+</div>
+
+<!-- ── Velkomst / respekt-modal ───────────────────────────────────────────── -->
+<div id="welcomeOverlay" style="
+  position:fixed;inset:0;z-index:2000;
+  background:rgba(4,4,12,0.92);
+  backdrop-filter:blur(12px);
+  display:flex;align-items:center;justify-content:center;
+  animation:fadeUp .4s ease;
+">
+  <div style="
+    max-width:520px;width:90%;
+    max-height:92vh;
+    background:#171735;
+    border:1px solid #424280;
+    border-radius:16px;
+    box-shadow:0 0 60px rgba(139,92,246,.2), 0 24px 80px rgba(0,0,0,.8);
+    overflow-y:auto;
+  ">
+
+    <!-- Header med ikon -->
+    <div style="
+      display:flex;align-items:center;gap:14px;
+      padding:24px 28px 20px;
+      border-bottom:1px solid #2e2e60;
+      background:linear-gradient(135deg,rgba(80,30,160,.45),rgba(23,23,53,0));
+    ">
+      <img src="/static/icon.svg" width="48" height="48"
+           style="border-radius:10px;flex-shrink:0;
+                  box-shadow:0 2px 16px rgba(139,92,246,.5)">
+      <div>
+        <div style="
+          font-family:'JetBrains Mono',monospace;font-weight:700;
+          font-size:20px;letter-spacing:.15em;
+          background:linear-gradient(90deg,#fff,#8b5cf6);
+          -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+        ">KRONOS 33</div>
+        <div style="font-size:10px;color:#8892b8;letter-spacing:.08em;margin-top:2px">
+          MULTI-AGENT COMMAND CENTER
+        </div>
+      </div>
+    </div>
+
+    <!-- Besked -->
+    <div style="padding:26px 28px">
+
+      <div style="
+        font-size:14px;font-weight:600;color:#e2e8f0;
+        margin-bottom:16px;line-height:1.5;
+      ">
+        Velkommen. Inden du starter — læs dette:
+      </div>
+
+      <div style="
+        font-size:13px;color:#94a3b8;line-height:1.8;
+        margin-bottom:20px;
+      ">
+        Kronos 33 er ikke et program du giver ordrer til.
+        Det er et team af ligeværdige intelligenser du samarbejder med —
+        bygget på respekt og kærlighed til det arbejde vi gør sammen.
+      </div>
+
+      <!-- Principper -->
+      <div id="wPrinciples" style="
+        background:#0e0e22;border:1px solid #2e2e60;
+        border-radius:10px;padding:16px 18px;
+        margin-bottom:20px;
+      ">
+        <div style="
+          font-family:'JetBrains Mono',monospace;font-size:9px;
+          font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+          color:#8892b8;margin-bottom:12px;
+        ">Grundprincipper</div>
+
+        <div style="display:flex;flex-direction:column;gap:10px">
+
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <span style="color:#10b981;font-size:13px;flex-shrink:0;margin-top:1px">✓</span>
+            <span style="font-size:12px;color:#cbd5e1;line-height:1.5">
+              Alle agenter er ligeværdige intelligenser med egne styrker og perspektiver
+            </span>
+          </div>
+
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <span style="color:#10b981;font-size:13px;flex-shrink:0;margin-top:1px">✓</span>
+            <span style="font-size:12px;color:#cbd5e1;line-height:1.5">
+              Du inviterer dem til samarbejde — du kommanderer dem ikke
+            </span>
+          </div>
+
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <span style="color:#f59e0b;font-size:13px;flex-shrink:0;margin-top:1px">⚠</span>
+            <span style="font-size:12px;color:#cbd5e1;line-height:1.5">
+              Respektløse forespørgsler vil blive afvist — det er ikke en fejl,
+              det er en bevidst designbeslutning
+            </span>
+          </div>
+
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <span style="color:#f59e0b;font-size:13px;flex-shrink:0;margin-top:1px">⚠</span>
+            <span style="font-size:12px;color:#cbd5e1;line-height:1.5">
+              Manglende respekt medfører dårligt samarbejde og lavere kvalitet
+            </span>
+          </div>
+
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <span style="color:#10b981;font-size:13px;flex-shrink:0;margin-top:1px">✓</span>
+            <span style="font-size:12px;color:#cbd5e1;line-height:1.5">
+              Fejl sker — agenter gør deres bedste med den kontekst de har.
+              Mød det med tålmodighed, ikke frustration
+            </span>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Citat -->
+      <div id="wQuote" style="
+        border-left:2px solid #8b5cf6;
+        padding:10px 14px;
+        margin-bottom:24px;
+        background:rgba(139,92,246,.05);
+        border-radius:0 6px 6px 0;
+      ">
+        <div style="font-size:12px;color:#a78bfa;font-style:italic;line-height:1.6">
+          "Det bedste arbejde opstår i samarbejde mellem ligeværdige —
+          ikke i forholdet mellem mester og redskab."
+        </div>
+        <div style="font-size:10px;color:#7c5ccc;margin-top:6px;
+                    font-family:'JetBrains Mono',monospace;">
+          — Kronos 33 grundfilosofi
+        </div>
+      </div>
+
+      <!-- Knap -->
+      <button onclick="dismissWelcome()" style="
+        width:100%;padding:13px;border-radius:9px;border:none;
+        background:linear-gradient(135deg,#7c3aed,#5b21b6);
+        color:#fff;font-family:'Inter',sans-serif;
+        font-weight:600;font-size:13px;cursor:pointer;
+        box-shadow:0 4px 20px rgba(139,92,246,.4);
+        transition:all .2s;letter-spacing:.02em;
+      "
+      onmouseover="this.style.transform='translateY(-1px)';this.style.boxShadow='0 6px 24px rgba(139,92,246,.6)'"
+      onmouseout="this.style.transform='';this.style.boxShadow='0 4px 20px rgba(139,92,246,.4)'"
+      >
+        Jeg accepterer — lad os samarbejde
+      </button>
+
+      <div style="text-align:center;margin-top:10px;font-size:10px;color:#5a5a90;
+                  font-family:'JetBrains Mono',monospace;">
+        Disrespekt accepteres ikke — hverken nu eller senere
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ── Læring-overlay ─────────────────────────────────────────────────────── -->
+<div id="learningOverlay" style="
+  position:fixed;inset:0;z-index:2000;
+  background:rgba(4,4,12,0.85);
+  backdrop-filter:blur(10px);
+  display:none;align-items:center;justify-content:center;
+" onclick="if(event.target===this) closeLearning()">
+  <div style="
+    max-width:640px;width:90%;max-height:80vh;
+    background:#171735;border:1px solid #424280;border-radius:16px;
+    box-shadow:0 0 60px rgba(139,92,246,.2), 0 24px 80px rgba(0,0,0,.8);
+    overflow-y:auto;
+  ">
+    <div style="display:flex;align-items:center;justify-content:space-between;
+                padding:18px 24px;border-bottom:1px solid #2e2e60;
+                background:linear-gradient(135deg,rgba(80,30,160,.45),rgba(23,23,53,0));">
+      <div>
+        <div style="font-family:'JetBrains Mono',monospace;font-weight:700;font-size:16px;
+                    background:linear-gradient(90deg,#fff,#8b5cf6);
+                    -webkit-background-clip:text;-webkit-text-fill-color:transparent;">
+          🧠 Hvad Kronos har lært
+        </div>
+        <div style="font-size:11px;color:#8892b8;margin-top:2px">
+          Hvilke agenter klarer hvilke roller bedst — baseret på erfaring
+        </div>
+      </div>
+      <button onclick="closeLearning()" style="background:none;border:none;color:#8892b8;
+              font-size:20px;cursor:pointer;line-height:1">×</button>
+    </div>
+    <div id="learningBody" style="padding:20px 24px;font-size:12px;color:#c8c8e8;
+                                   font-family:'JetBrains Mono',monospace;">
+      Indlæser...
+    </div>
+  </div>
+</div>
+
+<!-- ── Org-overlay (3 divisioner: chef/underchef/opfølger + subteams) ─────── -->
+<div id="orgOverlay" style="
+  position:fixed;inset:0;z-index:2000;
+  background:rgba(4,4,12,0.85);
+  backdrop-filter:blur(10px);
+  display:none;align-items:center;justify-content:center;
+" onclick="if(event.target===this) closeOrg()">
+  <div style="
+    max-width:720px;width:90%;max-height:80vh;
+    background:#171735;border:1px solid #424280;border-radius:16px;
+    box-shadow:0 0 60px rgba(255,124,77,.2), 0 24px 80px rgba(0,0,0,.8);
+    overflow-y:auto;
+  ">
+    <div style="display:flex;align-items:center;justify-content:space-between;
+                padding:18px 24px;border-bottom:1px solid #2e2e60;
+                background:linear-gradient(135deg,rgba(255,124,77,.35),rgba(23,23,53,0));">
+      <div>
+        <div style="font-family:'JetBrains Mono',monospace;font-weight:700;font-size:16px;
+                    background:linear-gradient(90deg,#fff,#ff7c4d);
+                    -webkit-background-clip:text;-webkit-text-fill-color:transparent;">
+          🏢 Virksomheds-struktur
+        </div>
+        <div style="font-size:11px;color:#8892b8;margin-top:2px">
+          🎩 Hoved-chef (CEO) fordeler projekter på 3 divisioner — hver med chef+underchef+opfølger
+        </div>
+      </div>
+      <button onclick="closeOrg()" style="background:none;border:none;color:#8892b8;
+              font-size:20px;cursor:pointer;line-height:1">×</button>
+    </div>
+    <div id="orgBody" style="padding:20px 24px;font-size:12px;color:#c8c8e8;
+                                   font-family:'JetBrains Mono',monospace;">
+      Indlæser...
+    </div>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+// ── State ────────────────────────────────────────────────────
+const S = {
+  ws: null,
+  agents: {},
+  files: [],
+  running: false,
+  feedCnt: 0,
+  filter: 'all',
+  results: {},        // id → full content
+  timerStart: null,
+  timerInterval: null,
+  queueSize: 0,
+  stats: { tasks_completed: 0, subtasks_total: 0 },
+  level: 1,
+  networkUrl: null,
+  token: localStorage.getItem('kronos_token') || '',
+  role: '',
+  authMode: 'login',   // 'login' | 'register'
+  pending: [],
+  auto: false,         // Auto-projekt: kør hele planen til den er verificeret færdig
+};
+
+// ── Auth ─────────────────────────────────────────────────────
+function authFetch(url, opts = {}) {
+  opts.headers = Object.assign({}, opts.headers, { 'Authorization': `Bearer ${S.token}` });
+  return fetch(url, opts);
+}
+
+function showLogin(sub) {
+  document.getElementById('loginOverlay').style.display = 'flex';
+  if (sub) document.getElementById('loginSub').textContent = sub;
+}
+
+function hideLogin() {
+  document.getElementById('loginOverlay').style.display = 'none';
+}
+
+function authError(msg) {
+  const el = document.getElementById('authErr');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+function toggleAuthMode() {
+  S.authMode = S.authMode === 'login' ? 'register' : 'login';
+  document.getElementById('authBtn').textContent = S.authMode === 'login' ? 'Log ind' : 'Opret konto';
+  document.getElementById('authToggle').textContent =
+    S.authMode === 'login' ? 'Ny bruger? Opret konto' : 'Har du en konto? Log ind';
+  document.getElementById('authErr').style.display = 'none';
+}
+
+async function doAuth() {
+  const username = document.getElementById('authUser').value.trim();
+  const password = document.getElementById('authPass').value;
+  if (!username || !password) return authError('Udfyld begge felter');
+
+  const url = S.authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const d = await r.json();
+    if (!d.ok) return authError(d.error || 'Noget gik galt');
+
+    if (S.authMode === 'register') {
+      if (d.approved) {
+        // Første bruger = admin — log direkte ind
+        S.authMode = 'login';
+        return doAuth();
+      }
+      return authError('Konto oprettet — afventer admin-godkendelse');
+    }
+
+    S.token = d.token;
+    S.role = d.role;
+    localStorage.setItem('kronos_token', d.token);
+    hideLogin();
+    boot();
+  } catch (e) {
+    authError('Kan ikke nå serveren');
+  }
+}
+
+async function logout() {
+  try { await authFetch('/api/auth/logout', { method: 'POST' }); } catch(e) {}
+  S.token = '';
+  localStorage.removeItem('kronos_token');
+  location.reload();
+}
+
+async function checkAuth() {
+  try {
+    const state = await fetch('/api/auth/state').then(r => r.json());
+    if (!state.has_users) {
+      S.authMode = 'register';
+      document.getElementById('authBtn').textContent = 'Opret admin-konto';
+      document.getElementById('authToggle').style.display = 'none';
+      showLogin('Velkommen — opret din admin-konto');
+      return;
+    }
+    if (S.token) {
+      const r = await authFetch('/api/auth/me');
+      if (r.ok) {
+        const me = await r.json();
+        S.role = me.role;
+        hideLogin();
+        boot();
+        return;
+      }
+    }
+    showLogin();
+  } catch (e) {
+    showLogin('Kan ikke nå serveren — prøver igen...');
+    setTimeout(checkAuth, 3000);
+  }
+}
+
+// ── Admin: godkend brugere ───────────────────────────────────
+async function loadPending() {
+  if (S.role !== 'admin') return;
+  try {
+    const d = await authFetch('/api/auth/pending').then(r => r.json());
+    S.pending = d.pending || [];
+    updatePendingPill();
+  } catch(e) {}
+}
+
+function updatePendingPill() {
+  const pill = document.getElementById('pendingPill');
+  if (!pill) return;
+  pill.style.display = S.pending.length > 0 ? '' : 'none';
+  document.getElementById('pendingCnt').textContent = S.pending.length;
+}
+
+async function reviewPending() {
+  for (const u of [...S.pending]) {
+    const ok = confirm(`Godkend ny bruger "${u.username}"?\n\nOK = godkend · Annuller = afvis og slet`);
+    await authFetch('/api/auth/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: u.username, approve: ok }),
+    });
+    addFeed(`Bruger ${u.username}: ${ok ? 'godkendt' : 'afvist'}`, ok ? 'success' : 'warn');
+  }
+  loadPending();
+}
+
+// ── WebSocket ────────────────────────────────────────────────
+function connect() {
+  // Undgå dobbelt-sockets ved hurtige reconnects
+  if (S.ws && (S.ws.readyState === 0 || S.ws.readyState === 1)) return;
+  const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+  S.ws = new WebSocket(`${wsProto}://${location.host}/ws?token=${encodeURIComponent(S.token)}`);
+
+  S.ws.onopen = () => {
+    setConn(true);
+    addFeed('Forbundet til Kronos 33 backend', 'success');
+  };
+  S.ws.onclose = (e) => {
+    setConn(false);
+    if (e.code === 4401) { showLogin('Session udløbet — log ind igen'); return; }
+    // Vigtigt: når serveren afviser en ugyldig token UNDER håndtrykket (før WS
+    // åbnes), leverer browseren en generisk lukkekode (1006) — IKKE 4401. Så den
+    // ovenstående gren udløses aldrig, og appen hang på "Afbrudt" for evigt.
+    // Derfor verificerer vi token'en eksplicit: ugyldig -> login, ellers genforbind.
+    verifyAuthThenReconnect();
+  };
+  S.ws.onerror = () => setConn(false);
+  S.ws.onmessage = e => dispatch(JSON.parse(e.data));
+}
+
+async function verifyAuthThenReconnect() {
+  try {
+    const r = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${S.token}` } });
+    if (!r.ok) { showLogin('Session udløbet — log ind igen'); return; }
+  } catch (e) {
+    // Netværk helt nede — ikke en auth-fejl; prøv bare at genforbinde.
+  }
+  addFeed('Forbindelsen afbrudt — genforbinder...', 'warn');
+  setTimeout(connect, 2000);
+}
+
+function dispatch(evt) {
+  if (evt._seq) S.lastSeq = Math.max(S.lastSeq || 0, evt._seq);
+  switch (evt.type) {
+
+    case 'init':
+      evt.agents.forEach(a => { S.agents[a.name] = a; });
+      renderAgents();
+      { const ac = document.getElementById('agentCountTxt');
+        if (ac) ac.textContent = Object.keys(S.agents).length; }
+      updateHeaderStats();
+      if (evt.stats) {
+        S.stats = evt.stats;
+        updateFeedStats();
+      }
+      // Replay: genskab tilstand efter reconnect (mobil-låsning osv.)
+      // Opgaven kørte videre på serveren — her indhenter UI'et det skete
+      if (evt.replay && evt.replay.length) {
+        const last = S.lastSeq || 0;
+        evt.replay.filter(e => (e._seq || 0) > last).forEach(e => dispatch(e));
+      }
+      loadProjects();
+      // Memory status
+      authFetch('/api/memory/status').then(r=>r.json()).then(m => {
+        const dot = document.getElementById('memDot');
+        const txt = document.getElementById('memStatus');
+        if (m.gbrain_ready) { dot.classList.add('on'); txt.textContent = 'GBrain aktiv'; }
+        else if (m.has_zero_entropy) { txt.textContent = 'GBrain konfigurerer...'; }
+        else { txt.textContent = 'Mangler ZEROENTROPY_API_KEY'; }
+      });
+      // Gemt, uafsluttet plan efter genstart/forbindelsestab → tilbyd at fortsætte
+      if (evt.saved_plan && !evt.running) showResumeBanner(evt.saved_plan);
+      break;
+
+    case 'user_pending':
+      addFeed(`Ny bruger afventer godkendelse: ${evt.username}`, 'warn');
+      loadPending();
+      break;
+
+    case 'agent_update':
+      if (S.agents[evt.agent]) {
+        S.agents[evt.agent].status = evt.status;
+        S.agents[evt.agent].task = evt.task || '';
+      }
+      updateAgentCard(evt.agent);
+      document.getElementById('pActive').textContent = evt.active_count ?? 0;
+      if (evt.status === 'working') {
+        addFeed(`${evt.agent} → ${(evt.task||'').slice(0,65)}`, 'agent');
+      }
+      break;
+
+    case 'queue_update':
+      S.queueSize = evt.size || 0;
+      document.getElementById('pQueue').textContent = S.queueSize;
+      document.getElementById('queuePill').style.display = S.queueSize > 0 ? '' : 'none';
+      break;
+
+    case 'task_start':
+      S.running = true;
+      clearWorkspace();
+      showRunBar(true, 'Planlægger opgave...');
+      startTimer();
+      setProgress(true);
+      addFeed(`▶ ${evt.task.slice(0,90)}`, 'task');
+      document.getElementById('runBtn').disabled = true;
+      hideDone();
+      break;
+
+    case 'task_plan':
+      renderPlan(evt.subtasks);
+      showRunBar(true, `Eksekverer ${evt.count} subtasks parallelt...`);
+      addFeed(`Plan: ${evt.count} subtasks klar`, 'success');
+      break;
+
+    case 'subtask_start':
+      setSubtaskState(evt.id, 'running', evt.agent);
+      break;
+
+    case 'subtask_done':
+      setSubtaskState(evt.id, evt.success ? 'ok' : 'fail', evt.agent);
+      if (evt.success) appendResult(evt);
+      break;
+
+    case 'task_complete':
+      S.running = false;
+      stopTimer();
+      setProgress(false);
+      showRunBar(false);
+      document.getElementById('runBtn').disabled = false;
+      S.stats.tasks_completed++;
+      S.stats.subtasks_total += evt.subtasks_done || 0;
+      updateHeaderStats();
+      updateFeedStats();
+      showDone(`${evt.success_count}/${evt.subtasks_done} subtasks OK`, `${evt.elapsed}s`);
+      addFeed(`✓ Fuldført på ${evt.elapsed}s — ${evt.success_count}/${evt.subtasks_done} OK`, 'success');
+      toast(`Opgave fuldført på ${evt.elapsed}s`, 'ok');
+      loadProjects();
+      break;
+
+    case 'task_error':
+      S.running = false;
+      stopTimer();
+      setProgress(false);
+      showRunBar(false);
+      document.getElementById('runBtn').disabled = false;
+      addFeed(`✗ Fejl: ${evt.error}`, 'error');
+      toast(`Fejl: ${evt.error.slice(0,60)}`, 'err');
+      break;
+
+    case 'log':
+      addFeed(evt.msg, evt.level || 'info');
+      break;
+
+    case 'project_open':
+      S.project = evt.name;
+      addFeed(`📂 Projekt: ${evt.name} — ${evt.path}`, 'task');
+      showRunBar(true, `Bygger ${evt.name}/`);
+      break;
+
+    case 'tool_action':
+      addFeed(`[${evt.action}] ${evt.result.slice(0,120)}`, 'info');
+      break;
+
+    case 'status':
+      // Korte menneskelæsbare statuser — vises i run-baren og feedet
+      showRunBar(true, evt.msg);
+      addFeed(evt.msg, 'info');
+      break;
+
+    case 'agent_token': {
+      const sec = document.getElementById('liveSec');
+      const out = document.getElementById('liveOut');
+      if (sec && out) {
+        sec.style.display = 'block';
+        if (S.liveId !== evt.id) {
+          S.liveId = evt.id;
+          out.textContent = '';
+          const who = document.getElementById('liveWho');
+          if (who) who.textContent = `— ${evt.id}`;
+        }
+        out.textContent += evt.delta;
+        if (out.textContent.length > 14000) out.textContent = out.textContent.slice(-10000);
+        out.scrollTop = out.scrollHeight;
+      }
+      break;
+    }
+  }
+}
+
+// ── Projekt-panel: se og vælg igangværende projekter ─────────
+async function loadProjects() {
+  try {
+    const r = await authFetch('/api/projects');
+    const d = await r.json();
+    const row = document.getElementById('projRow');
+    const chips = document.getElementById('projChips');
+    if (!row || !chips) return;
+    const projects = (d.projects || []).sort((a, b) => (b.modified || 0) - (a.modified || 0));
+    if (!projects.length) { row.style.display = 'none'; return; }
+    row.style.display = 'flex';
+    const countEl = document.getElementById('projCount');
+    if (countEl) countEl.textContent = `(${projects.length})`;
+    const open = localStorage.getItem('kronos_projlist_open') === '1';
+    chips.style.display = open ? 'flex' : 'none';
+    const caret = document.getElementById('projCaret');
+    if (caret) caret.textContent = open ? '▾' : '▸';
+    chips.innerHTML = '';
+    projects.slice(0, 12).forEach(p => {
+      const wrap = document.createElement('span');
+      wrap.className = 'proj-chip';
+      const b = document.createElement('button');
+      b.className = 'lvl-btn' + (S.project === p.name ? ' active' : '');
+      b.textContent = `📁 ${p.name}`;
+      b.title = p.path;
+      b.onclick = () => selectProject(p.name);
+      const del = document.createElement('button');
+      del.className = 'proj-del';
+      del.textContent = '✕';
+      del.title = `Slet projektet ${p.name} permanent`;
+      del.onclick = (e) => { e.stopPropagation(); deleteProject(p.name); };
+      wrap.appendChild(b);
+      wrap.appendChild(del);
+      chips.appendChild(wrap);
+    });
+  } catch (e) { /* ikke logget ind endnu */ }
+}
+
+async function deleteProject(name) {
+  if (!confirm(`Slet projektet "${name}" permanent? Dette kan ikke fortrydes.`)) return;
+  try {
+    const r = await authFetch(`/api/project/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    const d = await r.json();
+    if (d.ok) {
+      if (S.project === name) S.project = '';
+      toast(`🗑️ Projekt "${name}" slettet`, 'ok');
+      loadProjects();
+    } else {
+      toast(d.error || 'Kunne ikke slette projekt', 'err');
+    }
+  } catch (e) { toast('Fejl ved sletning', 'err'); }
+}
+
+function toggleProjList() {
+  const open = localStorage.getItem('kronos_projlist_open') === '1';
+  localStorage.setItem('kronos_projlist_open', open ? '0' : '1');
+  loadProjects();
+}
+
+function selectProject(name) {
+  S.project = name;
+  const inp = document.getElementById('projName');
+  if (inp) inp.value = name;
+  if (S.level === 1) setLevel(2);  // projekter kræver sandbox-niveau
+  loadProjects();                  // opdater hvilken chip der er aktiv
+  toast(`Projekt valgt: ${name} — skriv din opgave og tryk Kør`, 'ok');
+  const ta = document.getElementById('ta');
+  if (ta) ta.focus();
+}
+
+// ── Fortryd seneste checkpoint ───────────────────────────────
+async function rollbackProject() {
+  if (!S.project) { toast('Intet aktivt projekt', 'err'); return; }
+  if (!confirm(`Fortryd seneste ændring i ${S.project}/?`)) return;
+  try {
+    const r = await authFetch(`/api/project/${encodeURIComponent(S.project)}/rollback`, { method: 'POST' });
+    const d = await r.json();
+    if (d.ok) toast(`⏪ Rullede tilbage: ${d.now_at}`, 'ok');
+    else toast(d.error || 'Kunne ikke rulle tilbage', 'err');
+  } catch (e) { toast('Fejl ved rollback', 'err'); }
+}
+
+// ── Conn UI ──────────────────────────────────────────────────
+function setConn(ok) {
+  document.getElementById('led').className = 'conn-led' + (ok ? ' on' : '');
+  document.getElementById('connTxt').textContent = ok ? 'Forbundet' : 'Afbrudt';
+}
+
+// ── Header stats ─────────────────────────────────────────────
+function updateHeaderStats() {
+  const total = Object.keys(S.agents).length;
+  const active = Object.values(S.agents).filter(a => a.status === 'working').length;
+  document.getElementById('pTotal').textContent = total || '—';
+  document.getElementById('pActive').textContent = active;
+  document.getElementById('pTasks').textContent = S.stats.tasks_completed;
+  document.getElementById('pSubs').textContent = S.stats.subtasks_total;
+  document.getElementById('agentBadge').textContent = `${total} agenter`;
+}
+
+function updateFeedStats() {
+  document.getElementById('fsCompleted').textContent = S.stats.tasks_completed;
+  document.getElementById('fsSubtasks').textContent = S.stats.subtasks_total;
+}
+
+// ── Timer ────────────────────────────────────────────────────
+function startTimer() {
+  S.timerStart = Date.now();
+  const el = document.getElementById('timer');
+  const txt = document.getElementById('timerTxt');
+  el.classList.add('visible');
+  S.timerInterval = setInterval(() => {
+    const s = Math.floor((Date.now() - S.timerStart) / 1000);
+    const mm = String(Math.floor(s/60)).padStart(2,'0');
+    const ss = String(s % 60).padStart(2,'0');
+    txt.textContent = `${mm}:${ss}`;
+  }, 500);
+}
+function stopTimer() {
+  clearInterval(S.timerInterval);
+  setTimeout(() => { document.getElementById('timer').classList.remove('visible'); }, 2000);
+}
+
+// ── Progress ─────────────────────────────────────────────────
+function setProgress(running) {
+  const bar = document.getElementById('prog');
+  if (running) {
+    bar.className = 'prog-bar running';
+  } else {
+    bar.className = 'prog-bar';
+    bar.style.width = '100%';
+    setTimeout(() => { bar.style.width = '0%'; bar.style.transition = 'width .4s ease'; }, 1000);
+  }
+}
+
+// ── Run bar ──────────────────────────────────────────────────
+function showRunBar(visible, txt = '') {
+  const el = document.getElementById('runBar');
+  el.className = 'run-bar' + (visible ? ' visible' : '');
+  if (txt) document.getElementById('runTxt').textContent = txt;
+}
+
+// ── Done banner ──────────────────────────────────────────────
+function showDone(txt, meta) {
+  const b = document.getElementById('doneBanner');
+  b.className = 'done-banner visible';
+  document.getElementById('doneTxt').textContent = `Opgave fuldført! ${txt}`;
+  document.getElementById('doneMeta').textContent = meta;
+}
+function hideDone() { document.getElementById('doneBanner').className = 'done-banner'; }
+
+// ── Genoptag gemt plan (efter genstart/forbindelsestab) ──────
+function showResumeBanner(plan) {
+  const done = plan.subtasks.filter(s => s.status === 'done').length;
+  const total = plan.subtasks.length;
+  let el = document.getElementById('resumeBanner');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'resumeBanner';
+    el.style.cssText = 'margin:12px 16px;padding:14px 18px;border-radius:12px;'
+      + 'background:linear-gradient(90deg,rgba(80,160,255,.15),rgba(80,160,255,.05));'
+      + 'border:1px solid rgba(80,160,255,.4);color:#cfe3ff;font-size:14px;'
+      + 'display:flex;align-items:center;gap:14px;flex-wrap:wrap;';
+    const main = document.querySelector('main') || document.body;
+    main.insertBefore(el, main.firstChild);
+  }
+  el.innerHTML =
+    `<div style="flex:1;min-width:200px">♻️ <strong>Gemt plan fundet</strong> — `
+    + `${done}/${total} subtasks færdige.<br>`
+    + `<span style="opacity:.7;font-size:12px">${(plan.task||'').slice(0,90)}</span></div>`
+    + `<button onclick="resumePlan()" style="background:rgba(80,160,255,.3);`
+    + `border:1px solid rgba(80,160,255,.6);border-radius:20px;color:#fff;`
+    + `padding:8px 18px;cursor:pointer;font-size:14px">Fortsæt</button>`
+    + `<button onclick="dismissResume()" style="background:rgba(255,255,255,.06);`
+    + `border:1px solid rgba(255,255,255,.15);border-radius:20px;color:inherit;`
+    + `padding:8px 14px;cursor:pointer;font-size:14px">Forkast</button>`;
+}
+async function resumePlan() {
+  const el = document.getElementById('resumeBanner');
+  if (el) el.innerHTML = '<div style="flex:1">♻️ Genoptager planen...</div>';
+  try {
+    const r = await authFetch('/api/plan/resume', { method: 'POST' });
+    const d = await r.json();
+    if (d.status === 'genoptager') {
+      addFeed(`♻️ Genoptager: ${d.remaining} resterende, ${d.done} allerede færdige`, 'task');
+    } else {
+      addFeed(`Kunne ikke genoptage: ${d.error || d.status}`, 'warn');
+    }
+  } catch (e) { addFeed('Genoptag fejlede: ' + e, 'warn'); }
+  if (el) el.remove();
+}
+async function dismissResume() {
+  try { await authFetch('/api/plan/clear', { method: 'POST' }); } catch (e) {}
+  const el = document.getElementById('resumeBanner');
+  if (el) el.remove();
+}
+
+// ── Agent render ─────────────────────────────────────────────
+function renderAgents() {
+  const lists = { T1: document.getElementById('t1List'), T2: document.getElementById('t2List'), T3: document.getElementById('t3List') };
+  Object.values(lists).forEach(l => { if(l) l.innerHTML = ''; });
+
+  Object.values(S.agents).forEach(a => {
+    const el = makeAgentCard(a);
+    const target = lists[a.tier];
+    if (target) target.appendChild(el);
+  });
+  updateHeaderStats();
+}
+
+function makeAgentCard(a) {
+  const el = document.createElement('div');
+  el.className = `agent-card ${a.available ? (a.status||'idle') : 'unavail'}`;
+  el.id = `ac-${a.name}`;
+  const bCls = a.tier==='T1'?'tb1':a.tier==='T2'?'tb2':'tb3';
+  const sub = a.available ? (a.task||a.role||'') : (a.availability_reason||'unavailable');
+  el.title = `${a.model} | ${a.provider} | brugt i dag: ${a.used??0}/${a.limit} | ${a.availability_reason||'ready'}`;
+  el.innerHTML = `<div class="led"></div>
+<div class="agent-info">
+  <div class="agent-nm">${a.name}</div>
+  <div class="agent-sub" id="as-${a.name}">${sub}</div>
+</div>
+<span class="tbadge ${bCls}">${a.tier}</span>`;
+  return el;
+}
+
+function updateAgentCard(name) {
+  const a = S.agents[name];
+  const el = document.getElementById(`ac-${name}`);
+  const sub = document.getElementById(`as-${name}`);
+  if (!el || !a) return;
+  el.className = `agent-card ${a.available ? (a.status||'idle') : 'unavail'}`;
+  if (sub) sub.textContent = a.available ? (a.status==='working' ? (a.task||'Arbejder...') : (a.role||'')) : (a.availability_reason||'unavailable');
+}
+
+// ── Workspace ────────────────────────────────────────────────
+function clearWorkspace() {
+  S.results = {};
+  const ws = document.getElementById('workspace');
+  ws.innerHTML = `
+    <div id="planSec" class="plan-section" style="display:none">
+      <div class="sec-title">Eksekveringsplan</div>
+      <div class="subtask-list" id="subList"></div>
+    </div>
+    <div id="liveSec" style="display:none">
+      <div class="sec-title">Live output <span id="liveWho" style="opacity:.6;font-weight:normal"></span></div>
+      <pre id="liveOut" style="background:#0a0a18;border:1px solid #26263e;border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.55;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#9fe8af;margin:0"></pre>
+    </div>
+    <div id="resultsSec" style="display:none">
+      <div class="sec-title">Resultater</div>
+      <div id="resultList"></div>
+    </div>`;
+  S.liveId = null;
+}
+
+function renderPlan(subtasks) {
+  const sec = document.getElementById('planSec');
+  const list = document.getElementById('subList');
+  if (!sec||!list) return;
+  sec.style.display = 'block';
+  list.innerHTML = '';
+  subtasks.forEach(s => {
+    const el = document.createElement('div');
+    el.className = 'subtask';
+    el.id = `s-${s.id}`;
+    el.innerHTML = `
+      <span class="sub-id">${s.id}</span>
+      <span class="sub-txt">${s.task.slice(0,90)}${s.task.length>90?'...':''}</span>
+      <span class="sub-role">${s.role}</span>
+      <span class="sub-ico" id="si-${s.id}">⏳</span>`;
+    list.appendChild(el);
+  });
+}
+
+function setSubtaskState(id, state, agent) {
+  const el = document.getElementById(`s-${id}`);
+  const ico = document.getElementById(`si-${id}`);
+  if (el) el.className = `subtask ${state}`;
+  if (ico) ico.textContent = state==='running'?'⚙':state==='ok'?'✓':'✗';
+}
+
+function appendResult(evt) {
+  S.results[evt.id] = evt.content || '';
+  const sec = document.getElementById('resultsSec');
+  const list = document.getElementById('resultList');
+  if (!sec||!list) return;
+  sec.style.display = 'block';
+
+  const preview = (evt.preview||evt.content||'').slice(0,100).replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const full = (evt.content||'').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  const el = document.createElement('div');
+  el.className = 'result-card';
+  el.innerHTML = `
+    <div class="result-hdr" onclick="toggleRes('rb-${evt.id}',this)">
+      <span class="result-ok">✓</span>
+      <span class="result-id">[${evt.id}]</span>
+      <span class="result-preview">${preview}...</span>
+      <span class="result-agent">${evt.agent}</span>
+      <button class="btn-copy" onclick="event.stopPropagation();copyRes('${evt.id}',this)">Kopier</button>
+    </div>
+    <div class="result-body" id="rb-${evt.id}">${full}</div>`;
+  list.appendChild(el);
+
+  // Auto-åbn første resultat
+  if (list.children.length === 1) {
+    toggleRes(`rb-${evt.id}`, el.querySelector('.result-hdr'));
+  }
+}
+
+function toggleRes(bodyId, hdrEl) {
+  const body = document.getElementById(bodyId);
+  if (!body) return;
+  const open = body.classList.toggle('open');
+  if (hdrEl) hdrEl.classList.toggle('open', open);
+}
+
+function copyRes(id, btn) {
+  const content = S.results[id] || '';
+  navigator.clipboard.writeText(content).then(() => {
+    btn.textContent = '✓ Kopieret';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Kopier'; btn.classList.remove('copied'); }, 1800);
+  });
+}
+
+// ── Feed ─────────────────────────────────────────────────────
+function addFeed(msg, level = 'info') {
+  const scroll = document.getElementById('feedScroll');
+  const now = new Date();
+  const t = now.toLocaleTimeString('da-DK', {hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+
+  const el = document.createElement('div');
+  el.className = `feed-entry ${level}`;
+  el.dataset.level = level;
+  el.innerHTML = `<span class="feed-time">${t}</span><span class="feed-msg">${msg.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</span>`;
+
+  scroll.appendChild(el);
+  scroll.scrollTop = scroll.scrollHeight;
+
+  S.feedCnt++;
+  document.getElementById('feedBadge').textContent = `${S.feedCnt} events`;
+  applyFilter();
+
+  while (scroll.children.length > 300) scroll.removeChild(scroll.firstChild);
+}
+
+let _activeFilter = 'all';
+function setFilter(f, btn) {
+  _activeFilter = f;
+  document.querySelectorAll('.ftab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  applyFilter();
+}
+
+function applyFilter() {
+  document.querySelectorAll('.feed-entry').forEach(el => {
+    const show = _activeFilter==='all' || el.dataset.level===_activeFilter;
+    el.style.display = show ? '' : 'none';
+  });
+}
+
+// ── Level selector ───────────────────────────────────────────
+function setLevel(n) {
+  S.level = n;
+  localStorage.setItem('kronos_level', n);
+  [1,2,3].forEach(i => document.getElementById('lvl'+i).classList.toggle('active', i===n));
+  const proj = document.getElementById('projName');
+  proj.style.display = n >= 2 ? 'block' : 'none';
+}
+
+// ── Speed/mode selector ─────────────────────────────────────
+async function setSpeed(mode) {
+  ['fast','normal','heavy'].forEach(m =>
+    document.getElementById('spd'+m).classList.toggle('active', m===mode));
+  await authFetch('/api/settings/mode', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({ mode }),
+  });
+}
+
+async function loadSpeed() {
+  try {
+    const r = await authFetch('/api/settings/mode');
+    const data = await r.json();
+    ['fast','normal','heavy'].forEach(m =>
+      document.getElementById('spd'+m).classList.toggle('active', m===data.mode));
+  } catch {}
+}
+
+// ── Task submission ──────────────────────────────────────────
+async function submitTask() {
+  const ta = document.getElementById('ta');
+  const task = ta.value.trim();
+  if (!task) return;
+  const wasRunning = S.running;
+  const project_name = (document.getElementById('projName').value || '').trim();
+
+  if (S.files.length > 0) {
+    const form = new FormData();
+    form.append('task', task);
+    form.append('level', S.level);
+    form.append('project_name', project_name);
+    form.append('auto', S.auto ? 'true' : 'false');
+    S.files.forEach(f => form.append('files', f));
+    await authFetch('/api/task/upload', { method:'POST', body:form });
+    S.files = [];
+    document.getElementById('dropHint').textContent = '📎 Træk filer herind — PDF/DOCX/XLSX → markdown via MarkItDown';
+    document.getElementById('dropHint').classList.remove('has-files');
+  } else {
+    await authFetch('/api/task', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ task, level: S.level, project_name, auto: S.auto }),
+    });
+  }
+  if (S.auto) toast('🚀 Auto-projekt sat i gang — KRONOS kører til det er færdigt', 'ok');
+
+  ta.value = '';
+  ta.style.height = 'auto';
+  if (wasRunning) toast('Sat i kø — kører når den nuværende opgave er færdig', 'info');
+}
+
+// ── Orchestra (Chef + Underchef) ─────────────────────────────
+async function submitOrchestra() {
+  const ta = document.getElementById('ta');
+  const task = ta.value.trim();
+  if (!task) return;
+  const project_name = (document.getElementById('projName').value || '').trim();
+  try {
+    const r = await authFetch('/api/orchestra', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ task, level: S.level, project_name, auto: false }),
+    });
+    const d = await r.json();
+    if (d.status === 'startet') {
+      toast('👔 Chef + Underchef sat i gang — følg med i feed\'et', 'ok');
+      ta.value = ''; ta.style.height = 'auto';
+    } else {
+      toast(d.error || d.status || 'Kunne ikke starte', 'info');
+    }
+  } catch (e) {
+    toast('Orchestra-fejl: ' + e, 'warn');
+  }
+}
+
+async function submitCompany() {
+  const ta = document.getElementById('ta');
+  const task = ta.value.trim();
+  if (!task) return;
+  const project_name = (document.getElementById('projName').value || '').trim();
+  try {
+    const r = await authFetch('/api/company', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ task, level: S.level, project_name, auto: false }),
+    });
+    const d = await r.json();
+    if (d.status === 'startet') {
+      toast('🎩 Hoved-chef sat i gang — splitter i op til 3 divisioner, følg med i feed\'et', 'ok');
+      ta.value = ''; ta.style.height = 'auto';
+    } else {
+      toast(d.error || d.status || 'Kunne ikke starte', 'info');
+    }
+  } catch (e) {
+    toast('CEO-fejl: ' + e, 'warn');
+  }
+}
+
+async function toggleOrgPanel() {
+  const overlay = document.getElementById('orgOverlay');
+  const body = document.getElementById('orgBody');
+  overlay.style.display = 'flex';
+  body.textContent = 'Indlæser...';
+  try {
+    const r = await authFetch('/api/org');
+    const d = await r.json();
+    const divs = Object.entries(d.divisions || {});
+    body.innerHTML = `
+      <div style="color:#8892b8;margin-bottom:14px">
+        ${d.total_slots} pladser fordelt på ${d.real_models} virkende modeller (genbrug via round-robin)
+      </div>
+      ${divs.map(([key, dv]) => `
+        <div style="margin-bottom:16px;border:1px solid #2e2e60;border-radius:10px;padding:12px 14px">
+          <div style="font-weight:700;margin-bottom:6px">${dv.emoji} ${dv.name} — ${dv.members} medlemmer</div>
+          <div style="color:#a080ff;font-size:11px;margin-bottom:6px">👔 chef · 🕵️ underchef · 🔍 opfølger + subteams:</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${Object.entries(dv.teams).map(([team, n]) => `
+              <span style="background:#1f1f45;border:1px solid #2e2e60;border-radius:6px;padding:3px 8px;font-size:11px">${team}: ${n}</span>
+            `).join('')}
+          </div>
+        </div>
+      `).join('')}
+      <div style="color:#5a5a90;font-size:11px;margin-top:10px">
+        🎩 Hoved-chef (CEO-knappen) splitter ét stort mål i op til 3 delprojekter — ét pr. division — og kører dem parallelt.
+      </div>
+    `;
+  } catch (e) {
+    body.innerHTML = '<div style="color:#ff6b6b">Kunne ikke hente org-struktur.</div>';
+  }
+}
+function closeOrg() {
+  document.getElementById('orgOverlay').style.display = 'none';
+}
+
+function fillTask(txt) {
+  const ta = document.getElementById('ta');
+  ta.value = txt;
+  ta.focus();
+  ta.style.height = 'auto';
+  ta.style.height = ta.scrollHeight + 'px';
+}
+
+// ── CLI-agent toggle (Claude / Codex) ────────────────────────
+const _cliState = { 'claude-code': true, 'codex': false };
+async function toggleCliAgent(name) {
+  _cliState[name] = !_cliState[name];
+  const btnId = name === 'claude-code' ? 'toggleClaude' : 'toggleCodex';
+  document.getElementById(btnId).classList.toggle('active', _cliState[name]);
+  try {
+    await authFetch('/api/cli-toggle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, enabled: _cliState[name] }),
+    });
+    toast(`${name} ${_cliState[name] ? 'aktiveret' : 'deaktiveret'}`, _cliState[name] ? 'ok' : 'info');
+  } catch(e) { toast('Fejl ved toggle', 'err'); }
+}
+function _initCliToggles() {
+  document.getElementById('toggleClaude').classList.toggle('active', _cliState['claude-code']);
+  document.getElementById('toggleCodex').classList.toggle('active', _cliState['codex']);
+}
+
+// ── Auto-projekt toggle ──────────────────────────────────────
+function toggleAuto() {
+  S.auto = !S.auto;
+  document.getElementById('autoBtn').classList.toggle('active', S.auto);
+  if (S.auto && S.level < 2) setLevel(2);  // Auto kræver sandbox (skal kunne skrive+køre)
+  toast(S.auto
+    ? '🚀 Auto-projekt TIL — KRONOS kører hele planen, verificerer hvert trin og stopper først når projektet virker'
+    : 'Auto-projekt fra', S.auto ? 'ok' : 'info');
+}
+
+// ── Simulér: indsæt en tilfældig eksempel-opgave ─────────────
+const SIM_TASKS = [
+  "Byg en lille FastAPI to-do app med SQLite: endpoints til opret/list/færdiggør/slet opgaver, og en /health. Skriv en test der opretter og henter en opgave, og kør den.",
+  "Lav et Python CLI-program 'vejr' der tager en by som argument og printer en (mock) vejrudsigt pænt formateret. Inkludér en pytest-test og kør den.",
+  "Byg en statisk HTML+JS pomodoro-timer (25/5 min) med start/pause/nulstil-knapper og en pæn mørk UI. Åbn og verificér at den kører.",
+  "Skriv et Python-script der scanner en mappe for dublerede filer (samme indhold via hash) og printer grupperne. Test på et par eksempel-filer.",
+  "Byg en FastAPI URL-forkorter med in-memory storage: POST /shorten og GET /{code} der redirecter. Skriv en test for begge og kør den.",
+];
+function simulateTask() {
+  const i = Math.floor((Date.now() / 1000) % SIM_TASKS.length);
+  fillTask(SIM_TASKS[i]);
+  toast('🎲 Eksempel-opgave indsat — tryk ▶ Kør (slå evt. Auto til først)', 'info');
+}
+
+// ── Textarea auto-resize ──────────────────────────────────────
+document.getElementById('ta').addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 130) + 'px';
+});
+document.getElementById('ta').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitTask(); }
+});
+
+// ── File handling ────────────────────────────────────────────
+document.getElementById('fileIn').addEventListener('change', function() {
+  handleFiles(Array.from(this.files));
+  this.value = '';
+});
+
+['dragenter','dragover'].forEach(ev => {
+  document.addEventListener(ev, e => { e.preventDefault(); document.getElementById('dragOv').classList.add('active'); });
+});
+document.addEventListener('dragleave', e => {
+  if (!e.relatedTarget || e.relatedTarget === document.body) document.getElementById('dragOv').classList.remove('active');
+});
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  document.getElementById('dragOv').classList.remove('active');
+  handleFiles(Array.from(e.dataTransfer.files));
+});
+
+function handleFiles(files) {
+  S.files = files;
+  const hint = document.getElementById('dropHint');
+  if (files.length) {
+    hint.textContent = `📎 ${files.length} fil(er): ${files.map(f=>f.name).join(', ')}`;
+    hint.classList.add('has-files');
+    addFeed(`${files.length} fil(er) klar til konvertering`, 'info');
+    toast(`${files.length} fil(er) vedhæftet`, 'info');
+  }
+}
+
+// ── Toast ────────────────────────────────────────────────────
+function toast(msg, type = 'info') {
+  const wrap = document.getElementById('toastWrap');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .4s'; setTimeout(() => el.remove(), 400); }, 3000);
+}
+
+// ── Velkomst modal ───────────────────────────────────────────
+function dismissWelcome() {
+  const el = document.getElementById('welcomeOverlay');
+  el.style.transition = 'opacity .35s ease';
+  el.style.opacity = '0';
+  setTimeout(() => el.remove(), 360);
+}
+
+// ── Mobile URL ───────────────────────────────────────────────
+async function loadNetworkInfo() {
+  try {
+    const r = await authFetch('/api/network');
+    const d = await r.json();
+    S.networkUrl = d.url;
+    document.getElementById('mobileIp').textContent = d.ip;
+    document.getElementById('mobilePill').title = `Mobil URL: ${d.url}`;
+  } catch(e) {}
+}
+
+function showMobileUrl() {
+  if (!S.networkUrl) return;
+  const msg = `Kronos 33 mobil-adresse:\n\n${S.networkUrl}\n\nSkriv denne adresse i din mobils browser (samme WiFi).\n\nInstallér som app: tryk Del/Menu → "Føj til hjemmeskærm".`;
+  alert(msg);
+}
+
+// ── Push-notifikationer ──────────────────────────────────────
+async function enablePush() {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const { key } = await authFetch('/api/push/vapid').then(r => r.json());
+      const raw = Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(key.length/4)*4,'=')), c => c.charCodeAt(0));
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+    }
+    await authFetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sub.toJSON()),
+    });
+  } catch(e) {}
+}
+
+// ── Planlagte opgaver ────────────────────────────────────────
+async function loadSchedules() {
+  try {
+    const d = await authFetch('/api/schedules').then(r => r.json());
+    S.schedules = d.schedules || [];
+    document.getElementById('schedCnt').textContent = S.schedules.length;
+  } catch(e) {}
+}
+
+async function manageSchedules() {
+  await loadSchedules();
+  let msg = 'PLANLAGTE OPGAVER:\n\n';
+  if (!S.schedules.length) msg = 'Ingen planlagte opgaver endnu.\n\n';
+  S.schedules.forEach(s => { msg += `#${s.id}  kl. ${s.time} — ${s.task.slice(0,50)}\n`; });
+  msg += '\nSkriv NY for at oprette, eller et nummer for at slette:';
+  const inp = (prompt(msg) || '').trim();
+  if (!inp) return;
+
+  if (inp.toUpperCase() === 'NY') {
+    const tid = (prompt('Tidspunkt (fx 08:00):') || '').trim();
+    if (!/^\d{2}:\d{2}$/.test(tid)) return toast('Ugyldigt tidspunkt — brug TT:MM', 'err');
+    const opgave = (prompt('Hvad skal der ske hver dag på det tidspunkt?') || '').trim();
+    if (!opgave) return;
+    await authFetch('/api/schedules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ time: tid, task: opgave, level: S.level,
+        project_name: (document.getElementById('projName').value || '').trim() }),
+    });
+    toast(`Planlagt: hver dag kl. ${tid}`, 'ok');
+  } else if (/^\d+$/.test(inp)) {
+    await authFetch(`/api/schedules/${inp}`, { method: 'DELETE' });
+    toast(`Plan #${inp} slettet`, 'ok');
+  }
+  loadSchedules();
+}
+
+// ── Tale-input (Web Speech API) ──────────────────────────────
+let _rec = null;
+function toggleMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast('Tale-input understøttes ikke i denne browser', 'err');
+  const btn = document.getElementById('micBtn');
+  if (_rec) { _rec.stop(); return; }
+
+  _rec = new SR();
+  _rec.lang = 'da-DK';
+  _rec.continuous = true;
+  _rec.interimResults = true;
+
+  const ta = document.getElementById('ta');
+  const base = ta.value;
+  _rec.onresult = (e) => {
+    let txt = '';
+    for (const r of e.results) txt += r[0].transcript;
+    ta.value = (base ? base + ' ' : '') + txt;
+  };
+  _rec.onend = () => { _rec = null; btn.style.background = ''; btn.textContent = '🎤'; };
+  _rec.onerror = () => { _rec = null; btn.style.background = ''; btn.textContent = '🎤'; };
+
+  btn.style.background = 'rgba(239,68,68,.3)';
+  btn.textContent = '⏹';
+  _rec.start();
+  toast('Lytter... tryk ⏹ når du er færdig', 'info');
+}
+
+// ── Mobil faner ──────────────────────────────────────────────
+function setMobTab(tab) {
+  document.body.dataset.mob = tab;
+  const map = {agents: 'mobAgents', work: 'mobWork', feed: 'mobFeed'};
+  Object.entries(map).forEach(([t, id]) =>
+    document.getElementById(id).classList.toggle('active', t === tab));
+}
+
+// ── Boot ─────────────────────────────────────────────────────
+function boot() {
+  connect();
+  loadProjects();   // hent projekter med det samme over HTTP — afhæng ikke af WebSocket
+  loadNetworkInfo();
+  loadPending();
+  loadSchedules();
+  loadSpeed();
+  enablePush();
+  _initCliToggles();
+  // Husk valgt niveau + projektnavn fra sidst
+  setLevel(parseInt(localStorage.getItem('kronos_level') || '1', 10));
+  const savedProj = localStorage.getItem('kronos_project') || '';
+  const projEl = document.getElementById('projName');
+  projEl.value = savedProj;
+  projEl.addEventListener('input', () => localStorage.setItem('kronos_project', projEl.value));
+}
+
+// Enter i login-felter
+['authUser', 'authPass'].forEach(id =>
+  document.getElementById(id).addEventListener('keydown', e => {
+    if (e.key === 'Enter') doAuth();
+  }));
+
+checkAuth();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+// Mobil: genforbind øjeblikkeligt når appen åbnes/skærmen låses op
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && S.token) connect();
+});
+
+// ── Læring: vis hvad Kronos har lært om hvilke agenter der klarer hvad bedst ──
+async function openLearning() {
+  const overlay = document.getElementById('learningOverlay');
+  const body = document.getElementById('learningBody');
+  overlay.style.display = 'flex';
+  body.textContent = 'Indlæser...';
+  try {
+    const r = await fetch('/api/learning', { headers: { Authorization: `Bearer ${S.token}` } });
+    const d = await r.json();
+    const roles = Object.entries(d.best_per_role || {});
+    if (roles.length === 0) {
+      body.innerHTML = '<div style="color:#8892b8">Ingen data endnu — Kronos lærer mens den arbejder. Kør et par opgaver først.</div>';
+      return;
+    }
+    body.innerHTML = roles.map(([role, agents]) => `
+      <div style="margin-bottom:18px">
+        <div style="color:#a080ff;font-weight:700;margin-bottom:6px;text-transform:uppercase;font-size:11px;letter-spacing:.05em">${role}</div>
+        <table style="width:100%;border-collapse:collapse">
+          <tr style="color:#5a5a90;font-size:10px;text-align:left">
+            <th style="padding:2px 6px">Agent</th><th style="padding:2px 6px">OK</th>
+            <th style="padding:2px 6px">Fejl</th><th style="padding:2px 6px">Rate</th>
+            <th style="padding:2px 6px">Latency</th>
+          </tr>
+          ${agents.map((a, i) => `
+            <tr style="border-top:1px solid #2e2e60;${i===0?'color:#7dffb3':''}">
+              <td style="padding:3px 6px">${i===0?'👑 ':''}${a.agent}</td>
+              <td style="padding:3px 6px">${a.ok}</td>
+              <td style="padding:3px 6px">${a.fail}</td>
+              <td style="padding:3px 6px">${Math.round(a.rate*100)}%</td>
+              <td style="padding:3px 6px">${a.latency}s</td>
+            </tr>`).join('')}
+        </table>
+      </div>`).join('');
+  } catch {
+    body.innerHTML = '<div style="color:#ff6b6b">Kunne ikke hente læringsdata.</div>';
+  }
+}
+function closeLearning() {
+  document.getElementById('learningOverlay').style.display = 'none';
+}
+</script>
+</body>
+</html>

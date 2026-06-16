@@ -1,0 +1,11 @@
+{
+  "users": {
+    "ghost77788899": {
+      "salt": "eec8fcdd81b549b314260249aad53903",
+      "hash": "396ec83ee8795222062f90000af32b9a352f5af39550f3ff4afb5fb583154dce",
+      "role": "admin",
+      "approved": true,
+      "created": 1781097546.3558471
+    }
+  }
+}

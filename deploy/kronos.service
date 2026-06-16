@@ -1,0 +1,16 @@
+[Unit]
+Description=KRONOS 33 Multi-Agent Command Center
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=/opt/kronos
+EnvironmentFile=/opt/kronos/.env
+ExecStart=/opt/kronos/.venv/bin/python /opt/kronos/server.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
